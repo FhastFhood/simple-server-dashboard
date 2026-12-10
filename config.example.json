@@ -1,0 +1,22 @@
+{
+  "name": null,
+  "port": 8080,
+  "bind": "0.0.0.0",
+  "user": "admin",
+  "pass": "",
+  "terminal": true,
+  "ignore_ports": [],
+  "services": {
+    "example-web": {
+      "title": "Example web app",
+      "ports": [3000],
+      "url": "http://{host}:3000",
+      "logs": ["/var/log/example/*.log"]
+    },
+    "example-unit": {
+      "title": "Example systemd unit",
+      "ports": [22],
+      "logs": [{ "journal": "ssh.service" }]
+    }
+  }
+}

@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+dist/
+smcscan
+config.json
+htpasswd
+*.log
+.DS_Store
+certs/
+backups/
+run/
