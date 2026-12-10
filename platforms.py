@@ -230,6 +230,22 @@ def parse_os_release(text):
     return v.strip().strip('"') or "Linux"
 
 
+def parse_ioreg_gpu(text):
+    """`ioreg -r -d 1 -c IOAccelerator -w 0` -> util/renderer/tiler/mem/name.
+    Reads without root, which is why GPU works even with no collector daemon."""
+    out, keys = {}, (("Device Utilization %", "util"), ("Renderer Utilization %", "renderer"),
+                     ("Tiler Utilization %", "tiler"), ("Alloc system memory", "mem_alloc"),
+                     ("In use system memory (driver)", "mem_inuse"))
+    for key, label in keys:
+        m = re.search(r'"%s"=(\d+)' % re.escape(key), text)
+        if m:
+            out[label] = int(m.group(1))
+    m = re.search(r'"model"\s*=\s*<"([^"]+)"', text) or re.search(r'"IOClass" = "([^"]+)"', text)
+    if m:
+        out["name"] = m.group(1)
+    return out or None
+
+
 def parse_nvidia_smi(text):
     """`nvidia-smi --query-gpu=name,utilization.gpu --format=csv,noheader,nounits`."""
     for row in csv.reader(io.StringIO(text)):
@@ -409,7 +425,18 @@ class MacOS(Platform):
             return {}
 
     def gpu(self):
-        return self._metrics().get("gpu")
+        g = self._metrics().get("gpu")
+        if g:
+            return g
+        now = time.time()
+        if now - self._cache.get("_gpu_t", 0) > 10:
+            self._cache["_gpu"] = parse_ioreg_gpu(
+                run(["ioreg", "-r", "-d", "1", "-c", "IOAccelerator", "-w", "0"], 6)[0])
+            self._cache["_gpu_t"] = now
+        g = self._cache.get("_gpu")
+        if g and str(g.get("name", "")).startswith("AGX"):
+            g["name"] = self.cpu_name() or "Apple GPU"  # ioreg only names the driver class
+        return g
 
     def power(self):
         return self._metrics().get("power")

@@ -245,6 +245,7 @@ cpu MHz\t\t: 3800.000
       Chip: Apple M2 Pro
       Total Number of Cores: 12
 """,
+    "ioreg": '"Device Utilization %"=17\n"Renderer Utilization %"=12\n"Alloc system memory"=2147483648\n"model" = <"Apple M2">\n',
     "thermal": json.dumps([{"InstanceName": "ACPI\\ThermalZone\\TZ0", "CurrentTemperature": 3362}]),
 }
 
@@ -279,6 +280,12 @@ def _():
         "single object must not need a list"
     assert P.parse_cim_conns(None) == []
     out.append("cim %d" % len(rows))
+
+    ig = P.parse_ioreg_gpu(FIXTURES["ioreg"])
+    assert ig and ig["util"] == 17 and ig["mem_alloc"] == 2147483648 and ig["name"] == "Apple M2", \
+        "ioreg gpu: %r" % (ig,)
+    assert P.parse_ioreg_gpu("nothing here") is None
+    out.append("ioreg ok")
 
     g = P.parse_nvidia_smi(FIXTURES["nvidia"])
     assert g and g["util"] == 7 and "3060" in g["name"]
@@ -536,6 +543,16 @@ def _():
         assert "hunter2" not in json.dumps(cfg), "plaintext password leaked into config"
         assert "hunter2" not in st["log"], "plaintext password leaked into the log"
 
+        units = (list(sandbox.glob("**/*.plist")) + list(sandbox.glob("**/*.service"))
+                 + list(sandbox.glob("**/start-simpledash.cmd")))
+        assert units, "dry run did not write a service definition"
+        text = units[0].read_text()
+        assert str(ROOT / "app.py") in text, "service file does not point at app.py"
+        assert "app.log" in text, "service file has no log path"
+        if units[0].suffix == ".plist":
+            assert "KeepAlive" in text and "<true/>" in text, \
+                "launchd job must restart the app"
+
         # uninstall path
         code, _, _ = http(base + "/api/mode", H, data={"view": "uninstall"})
         assert code == 200 and json.loads(http(base + "/api/state")[1])["step"] == "u-check"
@@ -596,6 +613,11 @@ def _():
                 "/api/term/open", "/api/term/output"):
         assert api in js, "frontend never calls %s" % api
     assert "/api/meta" in js or "/api/stats" in js
+    wzjs = (ROOT / "wizard/wizard.js").read_text()
+    assert "X-Wizard" in wzjs, \
+        "the wizard posts without the CSRF header; every button would 403"
+    for api in ("/api/state", "/api/step", "/api/install", "/api/uninstall", "/api/password"):
+        assert api in wzjs, "wizard never calls %s" % api
     return "%d static refs, all present" % len(refs)
 
 

@@ -24,7 +24,9 @@ const STEPS = {
 
 async function api(path, body) {
   const o = body === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Wizard": "1" },
+    body: JSON.stringify(body),
   };
   const r = await fetch(path, o);
   if (!r.ok) throw new Error(await r.text());
@@ -113,6 +115,7 @@ V.deps = (st) => `
         </div>
         <div class="acts">
           ${d.ok ? '<span class="mono small" style="color:var(--ok)">ready</span>'
+                 : st.busy ? '<span class="mono small" style="color:var(--sig)"><span class="spin"></span> installing…</span>'
                  : `<button class="btn ghost slim" data-manual="${d.id}">I did it myself</button>
                     <button class="btn slim" data-install="${d.id}">Install</button>`}
         </div>
@@ -128,7 +131,7 @@ V.deps = (st) => `
     <button class="btn ghost" id="back">Back</button>
     ${st.deps.every((d) => d.ok)
       ? `<button class="btn" id="go">Continue <span class="k">→</span></button>`
-      : `<button class="btn" id="all">Install everything <span class="k">⏎</span></button>
+      : `<button class="btn" id="all" ${st.busy ? "disabled" : ""}>Install everything <span class="k">⏎</span></button>
          <button class="btn ghost" id="recheck">Re-check</button>`}
     <span class="spacer"></span>
     <button class="btn ghost slim" id="log-open">show log</button>
@@ -148,8 +151,8 @@ V.setup = (st) => {
     <div class="field">
       <label>Machine name · the title of the dashboard</label>
       <input type="text" id="f-name" value="${esc(s.name)}" maxlength="60" spellcheck="false">
-      <div class="hint">detected as <b>${esc(st.host.machine)}</b> — this is what the tab bar and
-      the login prompt say. Nothing leaves this machine.</div>
+      <div class="hint">detected as <b>${esc(st.host.machine)}</b> — used in the tab bar
+      and the login prompt.</div>
     </div>
 
     <div class="row2">
@@ -157,7 +160,8 @@ V.setup = (st) => {
         <label>Port</label>
         <input type="number" id="f-port" min="1024" max="65535" value="${esc(s.port)}">
         <div class="hint">${st.free_ports.length
-          ? "free right now: <b>" + st.free_ports.join(", ") + "</b>" : "nothing standard is free, pick one"}</div>
+          ? "also free: " + st.free_ports.filter((x) => x !== +s.port).join(", ")
+          : "nothing standard is free, pick one"}</div>
       </div>
       <div class="field">
         <label>Who can open it</label>
@@ -165,7 +169,7 @@ V.setup = (st) => {
           <option value="0.0.0.0" ${s.bind === "0.0.0.0" ? "selected" : ""}>whole LAN — 0.0.0.0</option>
           <option value="127.0.0.1" ${s.bind === "127.0.0.1" ? "selected" : ""}>this machine only — 127.0.0.1</option>
         </select>
-        <div class="hint">LAN mode asks for the password on every new browser.</div>
+        <div class="hint">LAN mode asks for the password on each new browser.</div>
       </div>
     </div>
 
@@ -181,29 +185,26 @@ V.setup = (st) => {
           <button class="btn ghost slim" id="eye" title="show / hide">show</button>
           <button class="btn ghost slim" id="regen" title="generate another">new</button>
         </div>
-        <div class="hint">generated for you; stored only as a pbkdf2 hash in config.json</div>
+        <div class="hint">stored only as a pbkdf2 hash</div>
       </div>
     </div>
 
     <div class="field">
       <label>At login</label>
       <label class="check"><input type="checkbox" id="f-auto" ${s.autostart ? "checked" : ""}>
-        <span><b>Start the dashboard when you log in</b>
-        ${fixed ? "a scheduled task in Task Scheduler"
-                : st.host.platform === "linux" ? "a systemd user unit (systemctl --user)"
-                : "a launchd agent in ~/Library/LaunchAgents"}</span></label>
+        <span><b>Start at login and restart if it dies</b><br>
+        ${fixed ? "Task Scheduler entry"
+                : st.host.platform === "linux" ? "systemd user unit"
+                : "launchd agent in ~/Library/LaunchAgents"}</span></label>
       ${st.host.platform === "macos" ? `
-      <label class="check" style="margin-top:10px"><input type="checkbox" id="f-col" ${s.collector ? "checked" : ""}>
-        <span><b>Also sample package watts and GPU</b>
-        needs one sudo command in Terminal — the installer prints it at the end; the
-        dashboard works without it</span></label>` : ""}
+      <label class="check" style="margin-top:9px"><input type="checkbox" id="f-col" ${s.collector ? "checked" : ""}>
+        <span><b>Also sample package watts and GPU</b><br>
+        one sudo command at the end; the dashboard works without it</span></label>` : ""}
     </div>
   </div>
 
-  <div class="note">Files written: <span class="mono">${esc(st.host.data_dir)}/config.json</span>
-  and the login item${st.host.platform === "macos" ? ", plus <span class=\"mono\">~/Library/LaunchAgents/com.simpledash.agent.plist</span>" :
-   st.host.platform === "linux" ? ", plus <span class=\"mono\">~/.config/systemd/user/simpledash.service</span>" :
-   ", plus a Task Scheduler entry"}. Nothing else on the system changes.</div>
+  <div class="note">Writes <span class="mono">${esc(st.host.data_dir)}/config.json</span> and one
+  login item. Nothing else on the system changes.</div>
 
   <div class="bar">
     <button class="btn ghost" id="back">Back</button>
@@ -215,7 +216,7 @@ V.setup = (st) => {
 
 V.running = (st) => `
   <h1>Installing</h1>
-  <p class="lead">${esc(st.progress_title || "Working…")} Every command and its output is
+  <p class="lead">${esc(st.progress_title || "Working")}. Every command and its output is
   written to the log below.</p>
   <div class="prog">
     ${st.progress.map((p) => `
@@ -226,7 +227,7 @@ V.running = (st) => `
       </div>`).join("")}
   </div>
   <div class="logwrap" style="height:auto">
-    <pre class="log" id="logtext" style="max-height:260px">${esc(st.log)}</pre>
+    <pre class="log" id="runlog" style="max-height:240px">${esc(st.log)}</pre>
     <div class="bar" style="margin:0">
       <button class="btn ghost slim" id="log-open">open full log</button>
       <span class="spacer"></span>
@@ -272,7 +273,7 @@ V["u-check"] = (st) => `
   where it is, so you can install again.</p>
   <div class="deps">
     ${st.uninstall_items.map((i) => `
-      <div class="dep ${i.found ? "" : "ok"}">
+      <div class="dep ${i.found ? "live" : "idle"}">
         <span class="led2"></span>
         <div><div class="t">${esc(i.title)}</div>
           <div class="why mono">${esc(i.path || "")}</div></div>
@@ -324,7 +325,7 @@ function render() {
   $("#stage").innerHTML = `<div class="fade">${view(st)}</div>`;
   $("#stage").scrollTop = 0;
   if (st.step === "running" || st.step === "u-running") {
-    const p = $("#logtext");
+    const p = $("#runlog");
     if (p) p.scrollTop = p.scrollHeight;
   }
   wire();
@@ -421,6 +422,7 @@ function wire() {
 
   const u = $("#uninstall-link");
   if (u) u.onclick = () => api("/api/mode", { view: "uninstall" }).then(pull);
+  if (st.step !== "deps") $("#rail-hint").textContent = "";
 
   maybeAdvance();
 }

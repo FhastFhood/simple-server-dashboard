@@ -104,7 +104,8 @@ Anything a platform cannot report shows nothing rather than a wrong number.
 
 `services` is optional: without it the Services tab lists each listening port by process
 name. With it you get proper titles, a click-through URL and log paths. Glob patterns work.
-`{"journal": "unit"}` tails systemd on Linux and is ignored elsewhere.
+`{"journal": "unit"}` tails systemd on Linux; on macOS and Windows it shows a one-line
+"journalctl not available" note instead of output.
 
 Change the password with:
 

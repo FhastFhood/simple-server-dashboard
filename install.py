@@ -298,7 +298,7 @@ def ensure_venv():
     if PY.exists():
         LOG.add("   virtualenv already present: %s" % VENV)
         return True
-    step("create a private virtual environment", "python3 -m venv %s" % VENV)
+    step("create a private virtual environment")
     LOG.add("   this keeps psutil out of your system Python; about 15 MB on disk")
     VENV.parent.mkdir(parents=True, exist_ok=True)
     rc, out = run([sys.executable, "-m", "venv", str(VENV)], timeout=180)
@@ -313,16 +313,14 @@ def install_psutil():
     PYTHONPATH. Falls back to --user and prints the manual command if both fail."""
     rc = None
     if ensure_venv():
-        step("install psutil into the private environment",
-             "%s -m pip install --disable-pip-version-check psutil" % PY)
+        step("install psutil into the private environment")
         rc, out = run([str(PY), "-m", "pip", "install", "--disable-pip-version-check",
                        "--no-input", "psutil"], timeout=420)
         if rc == 0:
             LOG.add("   psutil installed", "ok")
             return True
         LOG.add("   private env install failed (rc=%s)" % rc, "bad")
-    step("install psutil for the current interpreter",
-         "%s -m pip install --user psutil" % sys.executable)
+    step("install psutil for the current interpreter")
     rc, out = run([sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
                    "--no-input", "--user", "psutil"], timeout=420)
     if rc == 0:
@@ -346,7 +344,7 @@ def http_app_python():
 
 
 def write_config(cfg):
-    step("write config.json", cfg["_path"])
+    step("write config.json")
     p = Path(cfg["_path"])
     p.parent.mkdir(parents=True, exist_ok=True)
     data = {k: v for k, v in cfg.items() if not k.startswith("_")}
@@ -427,10 +425,13 @@ def win_pythonw(python):
 def install_autostart(python):
     LOGS.mkdir(parents=True, exist_ok=True)
     if IS_MAC:
-        step("write the login item", str(PLIST))
+        step("write the login item")
         PLIST.parent.mkdir(parents=True, exist_ok=True)
         PLIST.write_text(plist_xml(python, LOGS))
         LOG.add("   %s" % PLIST)
+        if DRY:
+            LOG.add("   [dry run] launchctl not called", "sig")
+            return True
         rc, _ = run(["launchctl", "bootout", "gui/%d/%s" % (os.getuid(), LABEL_AGENT)],
                     quiet=True)
         rc, _ = run(["launchctl", "bootstrap", "gui/%d" % os.getuid(), str(PLIST)], timeout=30)
@@ -440,9 +441,12 @@ def install_autostart(python):
         LOG.add("   launchd agent loaded", "ok")
         return True
     if IS_WIN:
-        step("register the login task", "schtasks /Create /SC ONLOGON /TN %s" % TASK)
+        step("register the login task")
         cmd_file = DATA / "start-simpledash.cmd"
         cmd_file.write_text(windows_launcher(python, LOGS))
+        if DRY:
+            LOG.add("   [dry run] schtasks not called", "sig")
+            return True
         rc, out = run(["schtasks", "/Create", "/F", "/SC", "ONLOGON", "/TN", TASK,
                        "/TR", '"%s"' % cmd_file], timeout=60)
         if rc != 0:
@@ -455,10 +459,13 @@ def install_autostart(python):
             return False
         LOG.add("   scheduled task created", "ok")
         return True
-    step("write the systemd user unit", str(SYSTEMD))
+    step("write the systemd user unit")
     SYSTEMD.parent.mkdir(parents=True, exist_ok=True)
     SYSTEMD.write_text(systemd_unit(python, LOGS))
     LOG.add("   %s" % SYSTEMD)
+    if DRY:
+        LOG.add("   [dry run] systemctl not called", "sig")
+        return True
     rc, out = run(["systemctl", "--user", "daemon-reload"], timeout=30)
     if rc != 0:
         LOG.add("   systemd --user is not available here; use the start command instead", "bad")
@@ -470,7 +477,7 @@ def install_autostart(python):
 
 def start_detached(python):
     LOGS.mkdir(parents=True, exist_ok=True)
-    step("start the dashboard", "%s %s" % (python, APP))
+    step("start the dashboard")
     out = open(LOGS / "app.log", "ab")
     kw = {"stdout": out, "stderr": subprocess.STDOUT, "cwd": str(ROOT), "env": clean_env(),
           "stdin": subprocess.DEVNULL}
@@ -486,7 +493,7 @@ def start_detached(python):
 def wait_http(port, timeout=25):
     import http.client
     end = time.time() + timeout
-    step("verify it answers", "GET http://127.0.0.1:%d/" % port)
+    step("verify it answers on http://127.0.0.1:%d/" % port)
     while time.time() < end:
         try:
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
@@ -532,7 +539,10 @@ def uninstall_items():
 
 def uninstall(purge):
     step("stop the dashboard")
-    if IS_MAC:
+    if DRY:
+        LOG.add("   [dry run] no service manager is called; the sandbox is still cleaned",
+                "sig")
+    elif IS_MAC:
         run(["launchctl", "bootout", "gui/%d/%s" % (os.getuid(), LABEL_AGENT)], timeout=30)
         if PLIST.exists():
             PLIST.unlink()
@@ -549,7 +559,8 @@ def uninstall(purge):
             SYSTEMD.unlink()
         run(["systemctl", "--user", "daemon-reload"], timeout=30)
         LOG.add("   unit removed", "ok")
-    LOG.add("   login item removed", "ok")
+    LOG.add("   login item removed" if not DRY else "   [dry run] login item untouched",
+            "ok" if not DRY else "sig")
 
     if Path("/Library/LaunchDaemons/com.simpledash.collector.plist").exists():
         step("remove the collector daemon (needs sudo)")
@@ -558,7 +569,7 @@ def uninstall(purge):
                 "sudo rm /Library/LaunchDaemons/com.simpledash.collector.plist")
 
     if purge:
-        step("delete config and the private environment", str(DATA))
+        step("delete config and the private environment")
         for p in (DATA / "config.json", DATA / "runtime", DATA / "logs",
                   DATA / "start-simpledash.cmd", DATA / "install-collector.sh"):
             if p.is_dir():
@@ -676,7 +687,7 @@ def state_payload():
         "log": LOG.text(),
         "addresses": addresses(), "url": url,
         "collector_command": collector_command() if IS_MAC else None,
-        "uninstall_hint": "%s %s --uninstall" % (sys.executable, Path(__file__).name),
+        "uninstall_hint": "python3 uninstall.py",
         "uninstall_items": uninstall_items(),
         "installed": installed,
     })
@@ -740,11 +751,11 @@ def do_install(body):
         t1 = time.time()
         ST.progress[1].update(status="run")
         python = http_app_python()
-        if DRY:
-            LOG.add("   [dry run] would write the login item for %s" % python, "sig")
-            ok = True
-        elif body.get("autostart"):
+        if body.get("autostart"):
             ok = install_autostart(python)
+        elif DRY:
+            LOG.add("   [dry run] not starting anything", "sig")
+            ok = True
         else:
             LOG.add("   autostart not selected; starting it once instead", "sig")
             start_detached(python)
@@ -905,7 +916,7 @@ class Srv(ThreadingHTTPServer):
 
 
 def main(argv=None):
-    global DRY, DATA, VENV, PY, LOGS
+    global DRY, DATA, VENV, PY, LOGS, PLIST, SYSTEMD
     ap = argparse.ArgumentParser(description="Simple Server Dashboard installer")
     ap.add_argument("--port", type=int, default=0, help="wizard port (default: any free one)")
     ap.add_argument("--no-browser", action="store_true")
@@ -921,6 +932,9 @@ def main(argv=None):
         VENV = DATA / "runtime" / "venv"
         PY = VENV / ("Scripts/python.exe" if IS_WIN else "bin/python")
         LOGS = DATA / "logs"
+        # a dry run must not name, let alone touch, a real launchd/systemd path
+        PLIST = DATA / "launchd" / ("%s.plist" % LABEL_AGENT)
+        SYSTEMD = DATA / "systemd" / "simpledash.service"
         LOG.add("DRY RUN - writes go to %s" % DATA, "sig")
 
     if a.uninstall:

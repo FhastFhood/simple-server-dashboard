@@ -148,7 +148,10 @@ function renderHome(s) {
     ${gpu}
   </div>
   <div class="card">
-    <div class="chead"><h3>Uptime</h3>${chip(s.collector_age == null || s.collector_age > 30 ? "stale" : "live", s.collector_age != null && s.collector_age <= 30)}</div>
+    <div class="chead"><h3>Uptime</h3>${s.platform === "macos"
+      ? chip(s.collector_age != null && s.collector_age <= 30 ? "sampler on" : "sampler off",
+             s.collector_age != null && s.collector_age <= 30)
+      : ""}</div>
     <div class="big">${dur(s.uptime_s)}</div>
     <div class="row" style="margin-top:10px"><span>booted</span><span class="kv">${new Date(s.boot * 1000).toLocaleDateString()}</span></div>
     <div class="row"><span>ipv4</span><span class="kv">${esc(s.ipv4)}</span></div>
