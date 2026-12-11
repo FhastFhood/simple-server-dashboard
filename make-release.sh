@@ -17,7 +17,7 @@ mkdir -p "$STAGE"
 
 # copy everything the app needs, then drop anything that must not ship
 for f in app.py platforms.py collector.py smcscan.c install.py uninstall.py \
-         README.md LICENSE config.example.json make-release.sh \
+         README.md LICENSE config.example.json make-release.sh .gitignore \
          install.command install.sh install.bat; do
   [ -f "$f" ] && cp "$f" "$STAGE/"
 done
