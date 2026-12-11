@@ -266,6 +266,13 @@ def gen_password(n=4):
 
 # ---------------------------------------------------------------- dependencies
 
+def venv_cmd():
+    """The manual command that does exactly what Install does: a private env, then psutil.
+    A --user install into the system Python would leave the service importing it from
+    whichever interpreter happens to be first on PATH."""
+    return '"%s" -m venv "%s" && "%s" -m pip install psutil' % (sys.executable, VENV, PY)
+
+
 def dep_list():
     host = device_info()
     venv_ok, venv_ver = (PY.exists(), "")
@@ -278,7 +285,7 @@ def dep_list():
         {"id": "psutil", "title": "psutil", "kind": "pip", "optional": False,
          "why": "reads cpu load, memory, disks, network and processes on every OS",
          "ok": found, "found": how if found else "",
-         "manual": '"%s" -m pip install --user psutil' % sys.executable},
+         "manual": venv_cmd()},
     ]
 
 
@@ -327,7 +334,7 @@ def install_psutil():
         LOG.add("   psutil installed for the current user", "ok")
         return True
     LOG.add("   both installs failed. Run this yourself, then press 'I did it myself':", "bad")
-    LOG.add('   "%s" -m pip install --user psutil' % sys.executable)
+    LOG.add("   " + venv_cmd())
     return False
 
 

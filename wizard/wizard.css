@@ -161,7 +161,7 @@ body {
 /* dependency rows */
 .deps { border: 1px solid var(--hair-2); }
 .dep {
-  display: grid; grid-template-columns: 22px 1fr auto; gap: 12px;
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px;
   padding: 14px 16px;
   border-bottom: 1px solid var(--hair);
   align-items: center;
@@ -177,7 +177,7 @@ body {
 .dep .cmd {
   font: 11px/1.5 var(--mono); color: var(--dim);
   background: var(--ink-3); border: 1px solid var(--hair);
-  padding: 6px 9px; margin-top: 7px; user-select: all; overflow-x: auto; white-space: nowrap;
+  padding: 6px 9px; margin-top: 7px; user-select: all; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .dep .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
