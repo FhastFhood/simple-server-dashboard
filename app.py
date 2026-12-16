@@ -29,7 +29,7 @@ from pathlib import Path
 import psutil
 import platforms
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 
@@ -113,6 +113,30 @@ def primary_ipv4():
         return ip
     except Exception:
         return "127.0.0.1"
+
+
+def local_ip(handler):
+    """The address this browser actually reached us on. primary_ipv4() guesses from the
+    routing table, which picks the wrong interface on a multi-homed host (Ethernet on one
+    subnet, Wi-Fi on another); the accepted socket knows."""
+    try:
+        return handler.connection.getsockname()[0]
+    except Exception:
+        return primary_ipv4()
+
+
+def ipv4_all():
+    """Every live non-loopback IPv4 right now, so the page prints the current address
+    rather than a guess cached at boot."""
+    out = []
+    try:
+        for name, addrs in psutil.net_if_addrs().items():
+            for a in addrs:
+                if a.family == socket.AF_INET and not a.address.startswith("127."):
+                    out.append({"iface": name, "ip": a.address})
+    except Exception:
+        pass
+    return out
 
 
 def tail(path, max_bytes=180_000):
@@ -296,7 +320,7 @@ def isl(p):
     return (p.get("addr") or "").strip("[]").lower().startswith("fe80")
 
 
-def services():
+def services(host=None):
     conf = load_config()
     svcs = conf.get("services") or {}
     ignore = set(conf.get("ignore_ports") or [])
@@ -330,7 +354,7 @@ def services():
         if not (str(L.get("addr", "")).startswith("127.") or L.get("addr") in ("::1", "[::1]")):
             row["loopback_only"] = False
 
-    host = primary_ipv4()
+    host = host or primary_ipv4()
     for r in by_key.values():
         # one link-local row per port is noise; keep it only when it is all we have
         real, have = [], set()
@@ -440,11 +464,14 @@ class H(BaseHTTPRequestHandler):
                                     "platform": plat().label, "version": VERSION,
                                     "port": cfg("port"), "terminal": bool(cfg("terminal"))})
         if p == "/api/stats":
-            return self._send(200, snapshot())
+            d = snapshot()
+            d["ipv4"] = local_ip(self)
+            d["ipv4_all"] = ipv4_all()
+            return self._send(200, d)
         if p == "/api/sensors":
             return self._send(200, {"temps": plat().all_sensors(), "ts": time.time()})
         if p == "/api/services":
-            return self._send(200, {"services": services(),
+            return self._send(200, {"services": services(local_ip(self)),
                                     "desired": load_config().get("desired") or {}})
         if p == "/api/service":
             key = (q.get("key") or [""])[0]

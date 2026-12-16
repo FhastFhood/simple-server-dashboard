@@ -155,6 +155,7 @@ function renderHome(s) {
     <div class="big">${dur(s.uptime_s)}</div>
     <div class="row" style="margin-top:10px"><span>booted</span><span class="kv">${new Date(s.boot * 1000).toLocaleDateString()}</span></div>
     <div class="row"><span>ipv4</span><span class="kv">${esc(s.ipv4)}</span></div>
+    ${(s.ipv4_all || []).length > 1 ? `<div class="row"><span>also</span><span class="kv">${s.ipv4_all.filter((a) => a.ip !== s.ipv4).map((a) => esc(a.ip)).join(" · ")}</span></div>` : ""}
     <div class="row"><span>load</span><span class="kv">${s.load[0].toFixed(2)}</span></div>
     <div class="row"><span>kernel</span><span class="kv">${esc((s.sys || {}).kernel || "—")}</span></div>
     <div class="row"><span>os</span><span class="kv">${esc((s.sys || {}).os || "—")}</span></div>
@@ -300,7 +301,8 @@ const SECTIONS = {
       <div class="big">${dur(s.uptime_s)}</div>
       <div class="sub">since ${new Date(s.boot * 1000).toLocaleString()}</div>
       <h4>Machine</h4>
-      ${rowsHTML([["host", esc(s.host)], ["ipv4", esc(s.ipv4)], ["os", esc(sys.os)], ["build", esc(sys.build)],
+      ${rowsHTML([["host", esc(s.host)], ["ipv4", esc(s.ipv4)],
+                  ["addresses", (s.ipv4_all || []).map((a) => esc(a.iface + " " + a.ip)).join(" · ")], ["os", esc(sys.os)], ["build", esc(sys.build)],
                   ["kernel", esc(sys.kernel)], ["processor", esc(sys.cpu)], ["boot", new Date(s.boot * 1000).toLocaleString()],
                   ["load 1 / 5 / 15", s.load.map((x) => x.toFixed(2)).join("  ")],
                   ["collector age", s.collector_age == null ? "not running" : s.collector_age + " s"]])}`;

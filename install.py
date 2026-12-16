@@ -34,7 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 WIZARD = ROOT / "wizard"
 APP = ROOT / "app.py"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 IS_WIN = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 PLAT = "macos" if IS_MAC else "windows" if IS_WIN else "linux"
